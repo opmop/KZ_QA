@@ -1,15 +1,197 @@
-openapi: 3.0.3
+#Это в paths
+  /payment-methods:
+    get:
+      tags: [Payments]
+      summary: Получить доступные способы оплаты
+      responses:
+        '200':
+          description: Список методов оплаты
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CheckoutPaymentMethod'
+              examples:
+                example:
+                  $ref: '#/components/examples/PaymentMethodsResponse'
 
-info:
-  title: "NeoMarket B2C: Заказы"
-  version: "0.1"
-  description: |
-    Проектируется синдикатом QA Corps.
-    Домены: оформление заказа, статусы (state machine), отмена, история заказов.
+  /delivery-points:
+    get:
+      tags: [Orders]
+      summary: Получить пункты самовывоза
+      responses:
+        '200':
+          description: Список пунктов выдачи
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeliveryPoint'
+              examples:
+                example:
+                  $ref: '#/components/examples/DeliveryPointsResponse'
 
-paths: {}
+  /orders/{order_id}/shipping:
+    post:
+      tags: [Orders]
+      summary: Выбор способа доставки
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShippingRequest'
+            examples:
+              courier:
+                $ref: '#/components/examples/DeliveryExampleRequest'
+      responses:
+        '200':
+          description: Стоимость доставки и итоговая сумма
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShippingResponse'
+              examples:
+                example:
+                  $ref: '#/components/examples/DeliveryExampleResponse'
 
-components:
+  /orders/{order_id}/payment:
+    post:
+      tags: [Payments]
+      summary: Инициировать оплату
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentStartRequest'
+            examples:
+              example:
+                $ref: '#/components/examples/PaymentStartRequest'
+      responses:
+        '200':
+          description: Ссылка на оплату
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentStartResponse'
+              examples:
+                example:
+                  $ref: '#/components/examples/PaymentStartResponse'
+
+  /orders/{order_id}/confirm:
+    put:
+      tags: [Orders]
+      summary: Подтвердить заказ
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Заказ подтвержден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderConfirmResponse'
+              examples:
+                example:
+                  $ref: '#/components/examples/OrderConfirmResponse'
+
+#Это в components.schemas
+    CheckoutPaymentMethod:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        fee:
+          type: number
+
+    DeliveryPoint:
+      type: object
+      properties:
+        id:
+          type: string
+        address:
+          type: string
+        hours:
+          type: string
+
+    ShippingRequest:
+      type: object
+      properties:
+        deliveryType:
+          type: string
+          enum: [courier, pickup]
+        pickupPointId:
+          type: string
+        address:
+          type: object
+          properties:
+            street:
+              type: string
+            house:
+              type: string
+            city:
+              type: string
+            postcode:
+              type: string
+
+    ShippingResponse:
+      type: object
+      properties:
+        deliveryCost:
+          type: number
+        totalAmount:
+          type: number
+        time:
+          type: string
+
+    PaymentStartRequest:
+      type: object
+      properties:
+        paymentMethod:
+          type: string
+          example: card
+
+    PaymentStartResponse:
+      type: object
+      properties:
+        paymentUrl:
+          type: string
+        status:
+          type: string
+
+    OrderConfirmResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        trackNumber:
+          type: string
+
+# Это добавить examples в components
   examples:
 
     DeliveryExampleRequest:
@@ -54,136 +236,3 @@ components:
       value:
         status: confirmed
         trackNumber: TRACK123456
-
-
-x-qa-data:
-
-  testIds:
-    delivery-type: "селект курьер/самовывоз"
-    delivery-address: "поля адреса"
-    payment-card: "кнопка картой"
-    payment-sbp: "кнопка СБП"
-    order-total: "итоговая сумма"
-    confirm-button: "кнопка Оформить"
-
-  workflow:
-    - "GET /payment-methods + GET /delivery-points — загрузка опций"
-    - "POST /shipping — выбор доставки → пересчет суммы"
-    - "POST /payment — оплата"
-    - "PUT /confirm — готовый заказ"
-
-  postmanCollection:
-    info:
-      name: "Order Checkout API (Екб Магазин)"
-      description: "Оформление заказа: доставка + оплата"
-      schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-
-    variable:
-      - key: baseUrl
-        value: "https://your-api.com/api"
-      - key: orderId
-        value: "order_123456"
-
-    item:
-      - name: "1. Способы оплаты"
-        request:
-          method: GET
-          header:
-            - key: Content-Type
-              value: application/json
-          url:
-            raw: "{{baseUrl}}/payment-methods"
-            host: ["{{baseUrl}}"]
-            path: ["payment-methods"]
-
-      - name: "2. Пункты самовывоза"
-        request:
-          method: GET
-          header:
-            - key: Content-Type
-              value: application/json
-          url:
-            raw: "{{baseUrl}}/delivery-points"
-            host: ["{{baseUrl}}"]
-            path: ["delivery-points"]
-
-      - name: "3. Выбор доставки (Курьер)"
-        event:
-          - listen: test
-            script:
-              exec:
-                - "pm.test('Статус 200', () => {"
-                - "  pm.response.to.have.status(200);"
-                - "});"
-                - "const jsonData = pm.response.json();"
-                - "pm.collectionVariables.set('totalAmount', jsonData.totalAmount);"
-        request:
-          method: POST
-          header:
-            - key: Content-Type
-              value: application/json
-          body:
-            mode: raw
-            raw:
-              deliveryType: courier
-              address:
-                street: "Ленина"
-                house: "50"
-                city: "Екб"
-                postcode: "620000"
-          url:
-            raw: "{{baseUrl}}/orders/{{orderId}}/shipping"
-            host: ["{{baseUrl}}"]
-            path: ["orders", "{{orderId}}", "shipping"]
-
-      - name: "4. Выбор доставки (Самовывоз)"
-        request:
-          method: POST
-          header:
-            - key: Content-Type
-              value: application/json
-          body:
-            mode: raw
-            raw:
-              deliveryType: pickup
-              pickupPointId: point_1
-          url:
-            raw: "{{baseUrl}}/orders/{{orderId}}/shipping"
-            host: ["{{baseUrl}}"]
-            path: ["orders", "{{orderId}}", "shipping"]
-
-      - name: "5. Инициировать оплату (Карта)"
-        event:
-          - listen: test
-            script:
-              exec:
-                - "pm.test('Получили ссылку на оплату', () => {"
-                - "  const jsonData = pm.response.json();"
-                - "  pm.expect(jsonData.paymentUrl).to.exist;"
-                - "  console.log('Оплатить по ссылке:', jsonData.paymentUrl);"
-                - "});"
-        request:
-          method: POST
-          header:
-            - key: Content-Type
-              value: application/json
-          body:
-            mode: raw
-            raw:
-              paymentMethod: card
-              paymentGateway: mock
-          url:
-            raw: "{{baseUrl}}/orders/{{orderId}}/payment"
-            host: ["{{baseUrl}}"]
-            path: ["orders", "{{orderId}}", "payment"]
-
-      - name: "6. Подтвердить заказ"
-        request:
-          method: PUT
-          header:
-            - key: Content-Type
-              value: application/json
-          url:
-            raw: "{{baseUrl}}/orders/{{orderId}}/confirm"
-            host: ["{{baseUrl}}"]
-            path: ["orders", "{{orderId}}", "confirm"]
